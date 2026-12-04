@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Host",
+            "request": "launch",
+            "mainClass": "waf.host.Host",
+            "projectName": "waf-engine",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}
