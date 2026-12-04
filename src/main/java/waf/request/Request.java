@@ -1,10 +1,5 @@
 package waf.request;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
-import com.sun.net.httpserver.Headers;
-import com.sun.net.httpserver.HttpExchange;
-
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Immutable snapshot of the HTTP request fields inspected by the WAF. */
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+
+
 public record Request(
         String method,
         String rawTarget,
@@ -51,8 +51,6 @@ public record Request(
         }
 
         byte[] bodyBytes = exchange.getRequestBody().readAllBytes();
-        // ISO-8859-1 is used as a byte-preserving container because Host forwards
-        // request.body().getBytes(ISO_8859_1) to the backend.
         String body = new String(bodyBytes, StandardCharsets.ISO_8859_1);
         String contentType = firstHeader(requestHeaders, "Content-Type");
         String parseBody = new String(bodyBytes, StandardCharsets.UTF_8);
@@ -64,7 +62,6 @@ public record Request(
                 JsonElement json = JsonParser.parseString(parseBody);
                 flattenJson("", json, argEntries);
             } catch (RuntimeException ignored) {
-                // Invalid JSON is left for the application to reject; the WAF does not invent fields.
             }
         }
 
@@ -127,7 +124,6 @@ public record Request(
         if (element.isJsonObject()) {
             for (Map.Entry<String, JsonElement> property : element.getAsJsonObject().entrySet()) {
                 String child = path.isEmpty() ? property.getKey() : path + "." + property.getKey();
-                // ARGS_NAMES are derived from the keys of these entries in Engine.
                 flattenJson(child, property.getValue(), target);
             }
         } else if (element.isJsonArray()) {

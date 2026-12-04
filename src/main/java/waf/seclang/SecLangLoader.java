@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-/** Reads the repository's deliberately small, multi-line SecRule subset. */
+
 public final class SecLangLoader {
 
     private static final Set<String> SUPPORTED_OPERATORS = Set.of("@rx", "@pm");
@@ -44,7 +44,7 @@ public final class SecLangLoader {
         return new LoadResult(List.copyOf(loaded), List.copyOf(skipped));
     }
 
-    /** Joins physical lines ending in backslash into complete SecRule statements. */
+    
     private static List<String> readStatements(Path file) throws IOException {
         List<String> statements = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -142,7 +142,6 @@ public final class SecLangLoader {
                 case "block" -> block = true;
                 case "log" -> log = true;
                 case "capture", "logdata", "tag", "ver", "setvar", "multimatch" -> {
-                    // Metadata / CRS scoring configuration. Severity below is used for score.
                 }
                 default -> {
                     if (!METADATA_ACTIONS.contains(name.toLowerCase(Locale.ROOT))) {
@@ -157,8 +156,6 @@ public final class SecLangLoader {
 
         int score = scoreForSeverity(severity);
         if (score == 0) {
-            // In this CRS subset, score is expressed by severity plus setvar actions.
-            // Rules without a recognized severity are skipped rather than silently scored incorrectly.
             throw new IllegalArgumentException("Missing or unsupported CRS severity: " + severity);
         }
 
@@ -192,7 +189,7 @@ public final class SecLangLoader {
         return result;
     }
 
-    /** Splits action parameters on commas, but keeps commas inside single-quoted values. */
+    
     private static List<String> splitActions(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder part = new StringBuilder();

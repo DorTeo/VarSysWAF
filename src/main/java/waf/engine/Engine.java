@@ -9,10 +9,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
 import waf.request.Request;
 import waf.seclang.Rule;
 
-/** Executes the supported CRS SecRule subset and applies anomaly scoring. */
 public final class Engine {
 
     private static final Map<String, Pattern> REGEX_CACHE = new ConcurrentHashMap<>();
@@ -82,8 +82,6 @@ public final class Engine {
 
         switch (upper) {
             case "REQUEST_URI", "REQUEST_URI_RAW" -> values.add(Map.entry(target, request.rawTarget()));
-            // ModSecurity's REQUEST_FILENAME is the path component, URL-decoded.
-            // Keep REQUEST_URI_RAW untouched, but inspect encoded path payloads here.
             case "REQUEST_FILENAME" -> values.add(Map.entry(target, decodePath(rawPath(request.rawTarget()))));
             case "REQUEST_LINE" -> values.add(Map.entry(target,
                     request.method() + " " + request.rawTarget() + " " + request.protocol()));
@@ -95,7 +93,6 @@ public final class Engine {
             case "ARGS_NAMES" -> request.args().forEach(arg ->
                     values.add(Map.entry(arg.getKey(), arg.getKey())));
             case "FILES", "XML" -> {
-                // Multipart file and XML parser support are intentionally outside this subset.
             }
             default -> {
                 if (upper.startsWith("REQUEST_HEADERS:")) {
@@ -104,7 +101,6 @@ public final class Engine {
                             .filter(header -> header.getKey().equalsIgnoreCase(wanted))
                             .forEach(values::add);
                 } else if (upper.startsWith("XML:")) {
-                    // XML selectors are accepted by the loader but currently produce no values.
                 }
             }
         }
@@ -116,13 +112,11 @@ public final class Engine {
         return query >= 0 ? rawTarget.substring(0, query) : rawTarget;
     }
 
-    /** Percent-decodes a URI path without treating '+' as a space. */
+
     private static String decodePath(String rawPath) {
         try {
             return java.net.URI.create(rawPath).getPath();
         } catch (IllegalArgumentException ex) {
-            // The HTTP server normally rejects malformed request-targets before
-            // this point. Preserve the raw path if a non-standard value remains.
             return rawPath;
         }
     }
@@ -145,11 +139,6 @@ public final class Engine {
         return value;
     }
 
-    /**
-     * Models ModSecurity t:utf8toUnicode: UTF-8 characters outside ASCII are
-     * represented as %uHHHH so that the following urlDecodeUni step can apply
-     * its full-width ASCII mapping.
-     */
     private static String utf8ToUnicode(String input) {
         StringBuilder out = new StringBuilder(input.length());
         for (int offset = 0; offset < input.length();) {
@@ -166,11 +155,6 @@ public final class Engine {
         return out.toString();
     }
 
-    /**
-     * URL-decodes %XX and IIS-style %uXXXX. ModSecurity maps full-width ASCII
-     * code points U+FF01..U+FF5E to ASCII U+0021..U+007E; other %u values
-     * fall back to their low byte when no Unicode map is configured.
-     */
     private static String urlDecodeUni(String input) {
         Matcher unicode = Pattern.compile("(?i)%u([0-9a-f]{4,6})").matcher(input);
         StringBuffer intermediate = new StringBuffer();
@@ -192,7 +176,6 @@ public final class Engine {
         try {
             return URLDecoder.decode(intermediate.toString(), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException ex) {
-            // Keep malformed percent sequences rather than losing all decoding.
             return decodeValidPercentRuns(intermediate.toString());
         }
     }
@@ -224,8 +207,6 @@ public final class Engine {
     }
 
     private static String commandLine(String input) {
-        // Approximation of ModSecurity t:cmdLine: remove shell escaping
-        // backslashes/quotes/carets, normalize separators and whitespace.
         String value = input.replace("\\", "");
         value = value.replace("\"", "").replace("'", "").replace("^", "");
         value = value.replaceAll("\\s+([/(])", "$1");
@@ -297,9 +278,6 @@ public final class Engine {
     }
 
     private static String replaceComments(String input) {
-        // t:replaceComments removes C-style /* ... */ comments. Do not strip
-        // SQL '#' or '--' sequences: they can occur inside quoted test values
-        // (for example the 942160 benchmark/sleep regression cases).
         return input.replaceAll("(?s)/\\*.*?(?:\\*/|$)", " ");
     }
 
