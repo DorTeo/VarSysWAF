@@ -1,18 +1,41 @@
-## Getting Started
+# WAF engine
 
-Welcome to the VS Code Java world. Here is a guideline to help you get started to write Java code in Visual Studio Code.
+A small web application firewall in Java. It reads OWASP CRS rules and blocks requests that look like attacks.
 
-## Folder Structure
+The plumbing is done, but the actual engine is still missing. Start in `src/main/java/waf/seclang/SecLangLoader.java`.
 
-The workspace contains two folders by default, where:
+## What's left to build
 
-- `src`: the folder to maintain sources
-- `lib`: the folder to maintain dependencies
+Three methods, in this order:
 
-Meanwhile, the compiled output files will be generated in the `bin` folder by default.
+1. `seclang/SecLangLoader.load` reads `rules/crs-subset.conf` and sorts the rules into loaded and skipped.
+2. `request/Request.from` pulls the headers, cookies and arguments (query and form body) out of the request.
+3. `engine/Engine.evaluate` runs every rule on the request, adds up the scores and blocks once the threshold is hit.
 
-> If you want to customize the folder structure, open `.vscode/settings.json` and update the related settings there.
+What the engine has to support comes from the variables, operators, transformations and actions in `rules/crs-subset.conf`. Each one is explained in the [guides](#guides).
 
-## Dependency Management
+Heads up: the class names, the `/waf/rules` endpoint and the `X-Waf-*` headers stay as they are. `Host` and `tools/replay.py` need them.
 
-The `JAVA PROJECTS` view allows you to manage your dependencies. More details can be found [here](https://github.com/microsoft/vscode-java-dependency#manage-dependencies).
+## Trying it out
+
+Start the WAF from the repo root:
+
+    .\gradlew.bat run
+
+Then fire the test requests at it:
+
+    python tools\replay.py http://127.0.0.1:5081
+
+Done means 15 rules loaded and 211 out of 211 rows replayed.
+
+## Guides
+
+- [SecRule syntax](https://modsecurity.org/docs/3-reference-manual/3-2-configuration-directives/index.html#secrule)
+- [Variables](https://modsecurity.org/docs/3-reference-manual/3-3-variables/index.html)
+- [Transformation functions](https://modsecurity.org/docs/3-reference-manual/3-4-transformation-functions/index.html)
+- [Actions](https://modsecurity.org/docs/3-reference-manual/3-5-actions/index.html)
+- [Operators](https://modsecurity.org/docs/3-reference-manual/3-6-operators/index.html)
+- [CRS anomaly scoring](https://coreruleset.org/docs/2-how-crs-works/2-1-anomaly_scoring/)
+- [Java `Pattern`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/Pattern.html)
+- [Java `HttpExchange`](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/com/sun/net/httpserver/HttpExchange.html)
+- [Java `URLDecoder`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URLDecoder.html)
