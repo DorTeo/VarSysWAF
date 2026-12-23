@@ -8,20 +8,11 @@ import urllib.request
 
 TEST_ROWS = "data/traffic.jsonl"
 
-# HttpServer's URI parser rejects some characters when they are sent raw in
-# the HTTP request-target (for example '\\', '<', '>', spaces and '[' / ']')
-# before the WAF handler can inspect them. Encode only characters that are not
-# legal raw URI characters, preserving existing %HH escapes and URI delimiters.
-URI_SAFE = "/%?=&;:+,$@!~*'()-._"
-
-def encode_request_target(uri):
-    return urllib.parse.quote(uri, safe=URI_SAFE)
 
 def send(host, port, row):
     headers = dict(row.get("headers") or {})
     body = row.get("body")
-    request_target = encode_request_target(row["uri"])
-    lines = [f"{row['method']} {request_target} HTTP/1.1", f"Host: {host}:{port}"]
+    lines = [f"{row['method']} {row['uri']} HTTP/1.1", f"Host: {host}:{port}"]
     lines += [f"{k}: {v}" for k, v in headers.items()]
     data = b""
     if body is not None:
@@ -31,6 +22,7 @@ def send(host, port, row):
         lines.append(f"Content-Length: {len(data)}")
     lines.append("Connection: close")
     raw = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8", "surrogateescape") + data
+
     resp = b""
     with socket.create_connection((host, port), timeout=10) as s:
         s.sendall(raw)
@@ -44,6 +36,7 @@ def send(host, port, row):
         hdrs[name.strip().lower()] = value.strip()
     return status, hdrs
 
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("url")
@@ -54,11 +47,13 @@ def main():
     host, port = u.hostname, u.port or 80
     with urllib.request.urlopen(args.url.rstrip("/") + "/waf/rules") as r:
         loaded = set(json.load(r)["loaded"])
+
     rows = [json.loads(line) for line in open(TEST_ROWS, encoding="utf-8") if line.strip()]
     used = [row for row in rows if row["rule_id"] in loaded]
     if args.warmup:
         for row in used:
             send(host, port, row)
+
     counts = collections.Counter()
     notes = []
     micros = []
@@ -81,6 +76,7 @@ def main():
             counts["benign false positive" if hit else "benign clean"] += 1
             if hit:
                 notes.append(f"{'false positive':16} {test:10} {row['desc']}")
+
     detected, missed = counts["attack detected"], counts["attack missed"]
     clean, fp = counts["benign clean"], counts["benign false positive"]
     print(f"Rules loaded: {len(loaded)}. Rows replayed: {len(used)} of {len(rows)}.")
@@ -96,6 +92,7 @@ def main():
         print(f"Engine time per request: median {statistics.median(micros):.0f} us, p95 {p95:.0f} us")
     for note in notes:
         print("  " + note)
+
 
 if __name__ == "__main__":
     main()
