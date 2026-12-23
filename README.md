@@ -2,31 +2,66 @@
 
 A small web application firewall in Java. It reads OWASP CRS rules and blocks requests that look like attacks.
 
-The plumbing is done, but the actual engine is still missing. Start in `src/main/java/waf/seclang/SecLangLoader.java`.
+The engine runs 15 rules from the OWASP Core Rule Set (CRS) 4.30.0. It works as a reverse proxy in front of an API.
 
-## What's left to build
-
-Three methods, in this order:
+## How it fits together
 
 1. `seclang/SecLangLoader.load` reads `rules/crs-subset.conf` and sorts the rules into loaded and skipped.
-2. `request/Request.from` pulls the headers, cookies and arguments (query and form body) out of the request.
-3. `engine/Engine.evaluate` runs every rule on the request, adds up the scores and blocks once the threshold is hit.
-
-What the engine has to support comes from the variables, operators, transformations and actions in `rules/crs-subset.conf`. Each one is explained in the [guides](#guides).
-
-Heads up: the class names, the `/waf/rules` endpoint and the `X-Waf-*` headers stay as they are. `Host` and `tools/replay.py` need them.
+2. `request/Request.from` pulls the headers, cookies and arguments (query, form body and JSON body) out of the request.
+3. `engine/Engine.evaluate` runs every rule on the request, adds up the scores and blocks once the threshold of 5 is hit.
+4. `host/Host` answers a blocked request with 403 and forwards every other request to the API.
 
 ## Trying it out
 
-Start the WAF from the repo root:
+Java 21 is needed. Start the WAF from the repo root:
 
     .\gradlew.bat run
 
-Then fire the test requests at it:
+Without `API_URL`, the WAF answers as a small demo API. Set `API_URL` to forward passed requests to a real API.
 
-    python tools\replay.py http://127.0.0.1:5081
+`/waf/rules` lists the loaded and skipped rules.
 
-Done means 15 rules loaded and 211 out of 211 rows replayed.
+## Reproducing the tests
+
+The WAF must be running. The Python scripts need no extra packages.
+
+### CRS regression tests
+
+    python tools\replay.py --warmup http://127.0.0.1:5081
+
+Expected result:
+
+    Rules loaded: 15. Rows replayed: 211 of 211.
+    Attacks detected: 153 of 154 (99.4 %)
+    Benign without false positive: 52 of 53 (98.1 %)
+    Parser reject: 4
+
+The engine time depends on the computer.
+
+- **Parser rejects:** the JDK HTTP server answers 400 to a raw `\` or `<` in the URL. The engine never sees rows `930110-8`, `930110-12`, `934130-7` and `941110-2`.
+- **Missed attack `941110-8`:** the server reads header bytes as ISO-8859-1, so the full-width characters in the cookie name are lost.
+- **False positive `941180-7`:** in the full CRS, rule `941010` prevents this match. That rule is not in the subset.
+
+### Attacks outside the subset
+
+    python tools\extra_attacks.py http://127.0.0.1:5081
+
+Expected result: 3 of 12 blocked. The other attacks need CRS rules that are not in the subset.
+
+## Known gaps
+
+- Only form and JSON bodies are inspected. Any other body, a body without a `Content-Type` and invalid JSON are forwarded without a body check.
+- `FILES` and `XML` targets are accepted but give no values.
+- `multiMatch` is accepted but has no effect.
+- An exclusion such as `!REQUEST_HEADERS:Referer` also excludes arguments and cookies with that name.
+- The `X-Waf-*` response headers and `/waf/rules` are for diagnostics. They show an attacker which rules exist and which rule matched, so they must be off in production. There is no setting for this yet.
+
+## Third-party content
+
+- `rules/crs-subset.conf` holds 15 unmodified rules from the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) 4.30.0.
+- `data/traffic.jsonl` holds the CRS 4.30.0 regression tests for those rules, converted from YAML to JSON. Each row has a `source` link.
+
+Both are copyright of the OWASP CRS project and use the Apache License 2.0. See `rules/LICENSE-CRS`.
 
 ## Guides
 
@@ -36,6 +71,3 @@ Done means 15 rules loaded and 211 out of 211 rows replayed.
 - [Actions](https://modsecurity.org/docs/3-reference-manual/3-5-actions/index.html)
 - [Operators](https://modsecurity.org/docs/3-reference-manual/3-6-operators/index.html)
 - [CRS anomaly scoring](https://coreruleset.org/docs/2-how-crs-works/2-1-anomaly_scoring/)
-- [Java `Pattern`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/regex/Pattern.html)
-- [Java `HttpExchange`](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/com/sun/net/httpserver/HttpExchange.html)
-- [Java `URLDecoder`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URLDecoder.html)
